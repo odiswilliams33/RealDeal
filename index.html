@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Gold Tracker</title>
+    <style>
+        :root { --bg: #000; --card: #1c1c1e; --input: #2c2c2e; --gold: #ffd700; --text: #fff; --border: #38383a; }
+        * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; touch-action: manipulation; }
+        body { font-family: -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; padding-bottom: 260px; }
+        
+        .card { background: var(--card); border-radius: 12px; padding: 15px; margin-bottom: 15px; border: 1px solid var(--border); }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        label { font-size: 10px; color: var(--gold); text-transform: uppercase; display: block; margin-bottom: 4px; font-weight: bold; }
+        
+        input, textarea { width: 100%; padding: 14px; background: var(--input); border: 1px solid var(--border); border-radius: 10px; color: white; font-size: 16px; margin-bottom: 10px; -webkit-appearance: none; }
+        
+        /* High-Visibility Buttons */
+        .btn { width: 100%; padding: 18px; background: var(--gold); color: black; border: none; border-radius: 12px; font-weight: bold; font-size: 16px; cursor: pointer; display: block; }
+        .btn:active { opacity: 0.5; }
+
+        .history-item { border-bottom: 1px solid var(--border); padding: 15px 0; }
+        .item-main { display: flex; justify-content: space-between; align-items: center; }
+        
+        /* Edit Panel - High Visibility */
+        .edit-panel { background: #2c2c2e; padding: 15px; border-radius: 12px; margin-top: 10px; display: none; border: 1px solid var(--gold); }
+        
+        .action-btns { display: flex; gap: 15px; }
+        .icon-btn { background: #333; border: 1px solid #444; color: white; border-radius: 8px; padding: 8px 12px; font-size: 18px; }
+
+        .footer { position: fixed; bottom: 0; left: 0; width: 100%; padding: 20px; padding-bottom: calc(20px + env(safe-area-inset-bottom)); background: rgba(0,0,0,0.95); backdrop-filter: blur(10px); border-top: 1px solid var(--border); display: flex; gap: 10px; z-index: 9999; }
+    </style>
+</head>
+<body>
+
+    <h2 style="color:var(--gold)">💰 Gold Tracker</h2>
+
+    <div class="card" style="border: 1px solid var(--gold);">
+        <div class="grid">
+            <div><label>Store</label><input type="text" id="store" placeholder="Name"></div>
+            <div><label>% of Spot</label><input type="number" id="percent" value="95"></div>
+        </div>
+        <label>Spot Price (oz)</label><input type="number" id="spot" value="2650">
+    </div>
+
+    <div class="grid">
+        <div class="card"><label>Total Grams</label><div id="disp-w" style="font-size:1.4rem; font-weight:800;">0.00g</div></div>
+        <div class="card"><label>Total Paid</label><div id="disp-c" style="font-size:1.4rem; font-weight:800;">$0.00</div></div>
+    </div>
+
+    <div class="card">
+        <div class="grid">
+            <div><label>Purity %</label><input type="number" id="purity" placeholder="0" inputmode="decimal"></div>
+            <div><label>Grams</label><input type="number" id="weight" placeholder="0" inputmode="decimal"></div>
+        </div>
+        <label>Notes</label>
+        <textarea id="note" rows="1"></textarea>
+        <button class="btn" id="add-btn">ADD TO HISTORY</button>
+    </div>
+
+    <div id="history-list"></div>
+
+    <div class="footer">
+        <button class="btn" style="background:#34c759; color:white; flex:2;" id="export-btn">Export CSV</button>
+        <button class="btn" style="background:#2c2c2e; color:white; flex:1;" id="reset-btn">Reset</button>
+    </div>
+
+    <script>
+        var DB = "GOLD_V15_FIXED";
+        var items = JSON.parse(localStorage.getItem(DB)) || [];
+
+        function save() {
+            localStorage.setItem(DB, JSON.stringify(items));
+            localStorage.setItem('s_store', document.getElementById('store').value);
+            localStorage.setItem('s_pct', document.getElementById('percent').value);
+            localStorage.setItem('s_spot', document.getElementById('spot').value);
+            render();
+        }
+
+        // Logic for Add Button
+        function doAdd() {
+            var p = parseFloat(document.getElementById('purity').value);
+            var w = parseFloat(document.getElementById('weight').value);
+            if (!p || !w) { alert("Missing Data"); return; }
+
+            items.push({ p: p, w: w, n: document.getElementById('note').value, d: new Date().toLocaleDateString() });
+            document.getElementById('purity').value = "";
+            document.getElementById('weight').value = "";
+            document.getElementById('note').value = "";
+            save();
+        }
+
+        function render() {
+            var list = document.getElementById('history-list');
+            var tw = 0, tc = 0;
+            var spot = parseFloat(document.getElementById('spot').value) || 0;
+            var pct = (parseFloat(document.getElementById('percent').value) || 0) / 100;
+            
+            var html = '<h3 style="margin-top:20px;">History</h3>';
+            items.slice().reverse().forEach((item, i) => {
+                var idx = items.length - 1 - i;
+                var cost = (item.w * (item.p / 100) * 0.0321507 * spot * pct).toFixed(2);
+                tw += item.w; tc += parseFloat(cost);
+
+                html += `<div class="history-item">
+                    <div class="item-main" id="view-${idx}">
+                        <div>
+                            <span style="font-size:18px; font-weight:bold;">${item.p}% — ${item.w}g</span><br>
+                            <span style="color:var(--gold); font-weight:bold;">$${cost}</span><br>
+                            <small style="color:gray;">${item.d} | ${item.n || 'No Notes'}</small>
+                        </div>
+                        <div class="action-btns">
+                            <button onclick="toggleEdit(${idx})" class="icon-btn">✎ Edit</button>
+                            <button onclick="del(${idx})" class="icon-btn" style="color:red;">×</button>
+                        </div>
+                    </div>
+                    <div class="edit-panel" id="edit-${idx}">
+                        <label>Purity %</label><input type="number" id="ep-${idx}" value="${item.p}">
+                        <label>Grams</label><input type="number" id="ew-${idx}" value="${item.w}">
+                        <label>Notes</label><input type="text" id="en-${idx}" value="${item.n}">
+                        <div class="grid">
+                            <button class="btn" style="background:#34c759; color:white; padding:10px;" onclick="saveEdit(${idx})">SAVE</button>
+                            <button class="btn" style="background:#444; color:white; padding:10px;" onclick="toggleEdit(${idx})">CANCEL</button>
+                        </div>
+                    </div>
+                </div>`;
+            });
+
+            list.innerHTML = html;
+            document.getElementById('disp-w').innerText = tw.toFixed(2) + "g";
+            document.getElementById('disp-c').innerText = "$" + tc.toLocaleString(undefined, {minimumFractionDigits:2});
+        }
+
+        // Action Handlers
+        window.toggleEdit = function(idx) {
+            var panel = document.getElementById('edit-' + idx);
+            var view = document.getElementById('view-' + idx);
+            panel.style.display = (panel.style.display === 'block') ? 'none' : 'block';
+            view.style.display = (panel.style.display === 'block') ? 'none' : 'flex';
+        };
+
+        window.saveEdit = function(idx) {
+            items[idx].p = parseFloat(document.getElementById('ep-' + idx).value);
+            items[idx].w = parseFloat(document.getElementById('ew-' + idx).value);
+            items[idx].n = document.getElementById('en-' + idx).value;
+            save();
+        };
+
+        window.del = function(idx) {
+            if(confirm("Delete this entry?")) { items.splice(idx, 1); save(); }
+        };
+
+        // Export CSV
+        function doExport() {
+            var spot = parseFloat(document.getElementById('spot').value);
+            var pct = parseFloat(document.getElementById('percent').value)/100;
+            var csv = "Date,Purity,Grams,Cost\n";
+            items.forEach(item => {
+                var cost = (item.w * (item.p / 100) * 0.0321507 * spot * pct).toFixed(2);
+                csv += `${item.d},${item.p},${item.w},${cost}\n`;
+            });
+            var link = document.createElement("a");
+            link.href = "data:text/csv;charset=utf-8," + encodeURI(csv);
+            link.download = "gold_tracker.csv";
+            link.click();
+        }
+
+        // Setup Buttons (Using Touch and Click for iOS)
+        function setupBtn(id, fn) {
+            var el = document.getElementById(id);
+            el.addEventListener('touchstart', function(e) { e.preventDefault(); fn(); }, {passive: false});
+            el.addEventListener('click', function(e) { e.preventDefault(); fn(); });
+        }
+
+        window.onload = function() {
+            document.getElementById('store').value = localStorage.getItem('s_store') || "";
+            document.getElementById('percent').value = localStorage.getItem('s_pct') || "95";
+            document.getElementById('spot').value = localStorage.getItem('s_spot') || "2650";
+            setupBtn('add-btn', doAdd);
+            setupBtn('export-btn', doExport);
+            setupBtn('reset-btn', function() { if(confirm("Clear all?")) { items=[]; localStorage.clear(); location.reload(); } });
+            render();
+        };
+    </script>
+</body>
+</html>
